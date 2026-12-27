@@ -1,0 +1,32 @@
+{
+  "name": "maplibre-gl-footprint",
+  "version": "1.0.0",
+  "description": "Rectangles with a real size in metres that you can move and turn on a MapLibre GL JS map: stages, tents, containers, market stalls.",
+  "keywords": ["maplibre", "maplibre-gl", "map", "site plan", "rotate", "drag", "to scale", "geojson"],
+  "homepage": "https://akarievents.github.io/maplibre-gl-footprint/",
+  "repository": "github:akarievents/maplibre-gl-footprint",
+  "author": "Akari Events (https://www.akari-events.de/en/)",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./maplibre-gl-footprint.d.ts",
+      "default": "./maplibre-gl-footprint.js"
+    }
+  },
+  "types": "./maplibre-gl-footprint.d.ts",
+  "files": ["maplibre-gl-footprint.js", "maplibre-gl-footprint.d.ts"],
+  "sideEffects": false,
+  "scripts": {
+    "test": "node test/test.mjs"
+  },
+  "peerDependencies": {
+    "maplibre-gl": ">=4"
+  },
+  "devDependencies": {
+    "maplibre-gl": "^6.23.1",
+    "maplibre-gl-v4": "npm:maplibre-gl@4",
+    "maplibre-gl-v5": "npm:maplibre-gl@5",
+    "playwright": "^1.50.0"
+  }
+}

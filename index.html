@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>maplibre-gl-footprint: put things on a MapLibre map at their real size</title>
+<meta name="description" content="MapLibre GL JS plugin for rectangles with a real size in metres. Put a stage, a tent or a truck on the map, drag it into place and turn it.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.css">
+<style>
+:root { --ink: #17191b; --soft: #54585c; --line: #cfcec8; --paper: #f5f4f0; --mark: #ffd21f; --link: #0a6b3d; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template-columns: 372px minmax(0, 1fr); background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#panel { overflow-y: auto; padding: 28px 28px 36px; }
+#map { height: 100%; background: #b9b8b1; }
+h1 { font-size: 28px; line-height: 1.1; letter-spacing: -.025em; margin: 0 0 10px; }
+h2 { font-size: 16px; line-height: 1.3; margin: 32px 0 10px; }
+p { margin: 0 0 12px; }
+a { color: var(--link); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+#panel button, #panel input { font: inherit; color: inherit; border: 1px solid #7d8084; border-radius: 0; background: #fff; min-height: 44px; }
+#panel button { cursor: pointer; padding: 0 14px; }
+#panel button:hover { background: var(--mark); border-color: var(--ink); }
+#add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#panel #add button { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; min-height: 58px; padding: 6px 10px; text-align: left; line-height: 1.25; }
+#add svg { justify-self: center; overflow: visible; }
+#add rect { fill: var(--mark); stroke: var(--ink); }
+#add small { display: block; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+#add button:hover small { color: var(--ink); }
+#add button:hover rect { fill: #fff; }
+form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+form label { display: grid; gap: 4px; font-size: 14px; }
+#panel input { width: 100%; padding: 0 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.wide { grid-column: 1 / -1; }
+[hidden] { display: none !important; }
+kbd { font: 600 14px/1 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid var(--line); padding: 2px 6px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+dd { margin: 0; }
+summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+pre { margin: 0 0 12px; padding: 14px; overflow: auto; max-height: 260px; background: var(--ink); color: var(--paper); font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; }
+footer { margin-top: 36px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.maplibregl-footprint { text-shadow: 0 0 2px var(--mark), 0 0 2px var(--mark), 0 0 3px var(--mark), 0 0 4px var(--mark); }
+.far .maplibregl-footprint:not(:focus) { opacity: 0; }
+#base { position: absolute; z-index: 1; top: 10px; right: 10px; margin: 0; padding: 6px 12px 6px 8px; border: 0; background: #fff; box-shadow: 0 0 0 2px rgb(0 0 0 / .15); font-size: 14px; }
+#base label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+#base input { margin: 0; width: 16px; height: 16px; accent-color: var(--ink); }
+#stage { position: relative; min-width: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 860px) {
+	html, body { height: auto; }
+	body { display: flex; flex-direction: column; }
+	#stage { order: -1; height: 60vh; height: 60svh; }
+	#panel { padding: 22px 18px 32px; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<main id="panel">
+<h1>maplibre-gl-footprint</h1>
+<p>Will it fit? Put a stage, a tent or a truck on the map at its real size, drag it into place and turn it. The example is Bebelplatz in Berlin.</p>
+
+<h2>Add something</h2>
+<div id="add"></div>
+
+<h2 id="selected">Selected</h2>
+<p id="none">Click something on the map to change it.</p>
+<form id="edit" aria-labelledby="selected" hidden>
+<label class="wide">Name<input name="name" autocomplete="off"></label>
+<label>Width (m)<input name="width" type="number" min="0.5" max="200" step="0.1"></label>
+<label>Depth (m)<input name="depth" type="number" min="0.5" max="200" step="0.1"></label>
+<label>Faces (°)<input name="bearing" type="number" min="0" max="360" step="1"></label>
+<button class="wide" type="button" id="remove">Remove</button>
+</form>
+
+<h2>Moving and turning</h2>
+<dl>
+<dt>Pointer</dt><dd>Drag it. Turn it with the round handle in front, with <kbd>Shift</kbd> in steps of 15°. The right mouse button turns and tilts the map.</dd>
+<dt>Keyboard</dt><dd><kbd>Tab</kbd> selects, arrow keys move by half a metre, <kbd>R</kbd> turns by 5°. <kbd>Shift</kbd> moves by 5 m and turns back.</dd>
+</dl>
+
+<h2>In your own map</h2>
+<pre>import {Footprint}
+	from 'maplibre-gl-footprint';
+
+const stage = new Footprint(
+	[13.3938, 52.5169],
+	{width: 12, depth: 8, bearing: 176}
+).addTo(map);
+
+stage.addEventListener('change', () => {
+	save(stage.toGeoJSON());
+});</pre>
+<p>Width and depth are in metres. The bearing says where the front faces, here south.</p>
+<p><a href="https://github.com/akarievents/maplibre-gl-footprint#readme">Installation and options on GitHub</a></p>
+
+<details>
+<summary>The plan as GeoJSON</summary>
+<pre id="json" tabindex="0"></pre>
+<button type="button" id="copy">Copy</button>
+</details>
+
+<footer>
+<p>Runs with MapLibre GL JS 4, 5 and 6. There is also a <a href="https://akarievents.github.io/leaflet-footprint/">version for Leaflet</a>.</p>
+<p>Made by <a href="https://www.akari-events.de/en/">Akari Events</a>, event equipment rental in Berlin. MIT License. <a href="https://www.akari-events.de/impressum/">Imprint</a>, <a href="https://www.akari-events.de/datenschutzerklaerung/">Privacy</a>. Aerial photos come from the State of Berlin, the street map from <a href="https://openfreemap.org">OpenFreeMap</a> and OpenStreetMap.</p>
+</footer>
+<p class="sr" role="status" id="status"></p>
+</main>
+<div id="stage">
+<div id="map"></div>
+<fieldset id="base" aria-label="Background">
+<label><input type="radio" name="base" value="aerial" checked>Aerial photo</label>
+<label><input type="radio" name="base" value="streets">Street map</label>
+</fieldset>
+</div>
+
+<script type="module">
+import {Map, NavigationControl, ScaleControl} from 'https://cdn.jsdelivr.net/npm/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
+import {Footprint} from './maplibre-gl-footprint.js';
+
+const $ = id => document.getElementById(id), form = $('edit');
+
+// aerial photos of Berlin (20 cm per pixel, no conditions on use) or the vector map of OpenFreeMap
+const styles = {
+	aerial: {
+		version: 8,
+		sources: {
+			aerial: {
+				type: 'raster', tileSize: 512, maxzoom: 20,
+				tiles: ['https://gdi.berlin.de/services/wms/truedop_2024?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=truedop_2024&STYLES=&CRS=EPSG:3857&FORMAT=image/jpeg&WIDTH=512&HEIGHT=512&BBOX={bbox-epsg-3857}'],
+				attribution: 'Aerial photo 2024: <a href="https://www.berlin.de/sen/sbw/stadtdaten/geoportal/">Geoportal Berlin</a>'
+			}
+		},
+		layers: [{id: 'aerial', type: 'raster', source: 'aerial'}]
+	},
+	streets: 'https://tiles.openfreemap.org/styles/liberty'
+};
+const map = new Map({container: 'map', style: styles.aerial, center: [13.3939, 52.51662], zoom: 18.3, maxZoom: 21});
+map.addControl(new NavigationControl({visualizePitch: true}), 'top-left');
+map.addControl(new ScaleControl());
+map.on('zoom', () => map.getContainer().classList.toggle('far', map.getZoom() < 17.5));
+$('base').addEventListener('change', ({target}) => map.setStyle(styles[target.value]));
+
+// the plan
+const plan = new Set();
+let selected;
+
+function add(name, width, depth, center = map.getCenter(), bearing = 176) {
+	const footprint = new Footprint(center, {name, width, depth, bearing}).addTo(map);
+	for (const type of ['move', 'rotate']) {
+		footprint.addEventListener(type, () => { if (footprint === selected) { fill(); } });
+	}
+	footprint.addEventListener('change', () => {
+		$('status').textContent = `${footprint.options.name} faces ${Math.round(footprint.getBearing())} degrees`;
+		write();
+	});
+	footprint.addEventListener('select', () => select(footprint));
+	plan.add(footprint);
+	return footprint;
+}
+
+function select(footprint) {
+	selected = footprint;
+	$('none').hidden = !!selected;
+	form.hidden = !selected;
+	if (selected) { fill(); }
+}
+
+function fill() {
+	const {name, width, depth} = selected.options, values = {name, width, depth, bearing: Math.round(selected.getBearing()) % 360};
+	for (const [key, value] of Object.entries(values)) {
+		if (form[key] !== document.activeElement) { form[key].value = value; }
+	}
+}
+
+function write() {
+	const features = [...plan].map(footprint => footprint.toGeoJSON());
+	$('json').textContent = JSON.stringify({type: 'FeatureCollection', features}, null, 2);
+}
+
+form.addEventListener('submit', e => e.preventDefault());
+form.addEventListener('input', ({target}) => {
+	if (!target.validity.valid || target.name !== 'name' && target.value === '') { return; }
+	if (target.name === 'name') {
+		selected.setName(target.value);
+	} else if (target.name === 'bearing') {
+		selected.setBearing(+target.value);
+	} else {
+		selected.setSize(+form.width.value, +form.depth.value);
+	}
+	write();
+});
+$('remove').addEventListener('click', () => {
+	plan.delete(selected);
+	selected.remove();
+	select();
+	write();
+});
+$('copy').addEventListener('click', async ({target}) => {
+	await navigator.clipboard.writeText($('json').textContent);
+	target.textContent = 'Copied';
+	setTimeout(() => { target.textContent = 'Copy'; }, 1500);
+});
+
+// buttons with the shapes at one scale
+for (const [name, width, depth] of [['Stage', 12, 8], ['Tent', 10, 5], ['Truck', 9, 2.5], ['Bar', 6, 3], ['Market stall', 3, 3], ['Generator', 4, 2]]) {
+	const button = document.createElement('button'), w = width * 2.6, d = depth * 2.6;
+	button.type = 'button';
+	button.innerHTML = `<svg width="${w}" height="${d}" aria-hidden="true"><rect width="${w}" height="${d}"/></svg><span>${name}<small>${width} × ${depth} m</small></span>`;
+	button.addEventListener('click', () => {
+		add(name, width, depth).focus();
+		write();
+	});
+	$('add').append(button);
+}
+
+add('Stage', 12, 8, [13.39382, 52.51690]);
+add('Truck', 9, 2.5, [13.39358, 52.51700], 266);
+add('Generator', 4, 2, [13.39407, 52.51699]);
+add('Sound desk', 4, 4, [13.39387, 52.51668]);
+add('Bar', 6, 3, [13.39427, 52.51655], 266);
+add('Tent', 10, 5, [13.39357, 52.51655], 86);
+add('Stall', 3, 3, [13.39372, 52.51630], 356);
+add('Stall', 3, 3, [13.39382, 52.51630], 356);
+add('Stall', 3, 3, [13.39392, 52.51630], 356);
+add('Stall', 3, 3, [13.39402, 52.51630], 356);
+if (matchMedia('(max-width: 860px)').matches) { map.jumpTo({zoom: 17.2}); }
+write();
+</script>
+</body>
+</html>
